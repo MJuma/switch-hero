@@ -17,6 +17,21 @@
 - Rock Band charts' Big Rock Ending (MIDI notes 120-124 from `[coda]`) is now
   read, for the bar only; its notes still play as regular notes.
 
+### Song list
+- The highlighted song's details: its album, year and genre show under the
+  part badges, beside the CD.
+- Options > Customize > Song list art: **Cover** shows the cover on its own,
+  larger, with the album, year, genre, length and charter beside it, the way
+  Rock Band 3 lists them. **CD**, the cover tucked behind a burned CD, stays
+  the default. A song with no cover art gets a hand-labelled paper sleeve.
+- Cover mode also names the song's source from `song.ini`'s `icon`, as
+  Clone Hero and YARG use it: `icon = rb3dlc` shows "Rock Band 3 DLC".
+- Covers: a song whose `song.ini` has `tags = cover` credits its artist "as
+  made famous by", as Clone Hero and YARG do, on the song list, the part and
+  difficulty screen and the song label while playing.
+- The length on the song list is the song's own (`song_length` in
+  `song.ini`) when it gives one, rather than where the chart's last note ends.
+
 ## 0.4.1
 
 Smoother song starts, a lighter stage and a cleaner main menu. It passes the

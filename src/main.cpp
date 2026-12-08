@@ -128,6 +128,9 @@ struct Settings {
     // solos, Big Rock Ending and breaks on it; off leaves just the time.
     bool progressBar = true;
     bool sectionNames = true; // the chart's sections notched on the bar, and the current one named
+    // How the song list shows the highlighted song's artwork: 0 tucked behind
+    // a burned CD, 1 the cover on its own, larger, with the track details beside it.
+    int listArt = 0;
     void load(const fs::path &path) {
         std::ifstream f(path);
         std::string line;
@@ -177,6 +180,8 @@ struct Settings {
                 stage = v != 0;
             if (k == "sort_mode")
                 sortMode = whole(v, 0, 2);
+            if (k == "list_art")
+                listArt = whole(v, 0, 1);
             if (k == "hit_window")
                 hitWindow = whole(v, 0, 2);
             if (k == "music_volume")
@@ -228,7 +233,7 @@ struct Settings {
           << "\nsort_mode " << sortMode << "\nhit_window " << hitWindow << "\nmusic_volume " << musicVolume
           << "\nsfx_volume " << sfxVolume << "\nhighway " << highway << "\npalette " << palette << "\nrumble " << rumble
           << "\nhit_ratings " << hitRatings << "\nbackground_video " << backgroundVideo << "\nlyrics " << lyrics
-          << "\nprogress_bar " << progressBar << "\nsection_names " << sectionNames << '\n';
+          << "\nprogress_bar " << progressBar << "\nsection_names " << sectionNames << "\nlist_art " << listArt << '\n';
         if (language >= 0)
             f << "language " << language << '\n';
         if (!lastSong.empty())
@@ -675,6 +680,11 @@ std::string plainTitle(const std::string &s) {
         else if (!tag) result += c;
     }
     return result;
+}
+// The artist as a cover credits them, the way Clone Hero and YARG do:
+// "as made famous by The Band". Anything else is the plain artist.
+std::string artistCredit(const Song &song) {
+    return song.cover ? tr("as made famous by {}", song.artist) : song.artist;
 }
 double now() { return double(SDL_GetPerformanceCounter()) / SDL_GetPerformanceFrequency(); }
 #ifdef __SWITCH__
@@ -1269,7 +1279,7 @@ void menu(float cx, float y, float spacing, const std::vector<std::string> &item
 
 // The options screens: a short list of categories, each opening its own page,
 // so every setting sits under a name that says what it is for.
-enum class Opt { Mode, NoFail, HitWindow, Speed, Lefty, TimingOverlay, FilmGrain, Music, Effects, CalibrateAudio, AudioOffset, CalibrateVideo, VideoOffset, Fret, Test, Reset, Language, Highway, Palette, Rumble, HitRatings, BackgroundVideo, Lyrics, Stage, ProgressBar, SectionNames };
+enum class Opt { Mode, NoFail, HitWindow, Speed, Lefty, TimingOverlay, FilmGrain, Music, Effects, CalibrateAudio, AudioOffset, CalibrateVideo, VideoOffset, Fret, Test, Reset, Language, Highway, Palette, Rumble, HitRatings, BackgroundVideo, Lyrics, Stage, ProgressBar, SectionNames, ListArt };
 struct OptionRow {
     Opt id;
     int fret = 0;
@@ -1365,6 +1375,10 @@ std::vector<OptionRow> optionRows(int page, const Settings &s, bool confirmReset
                         true});
         rows.push_back({Opt::SectionNames, 0, tr("Section names"), tr(s.sectionNames ? "ON" : "OFF"),
                         tr("Marks the song's sections on the progress bar and names the one you are in."), true});
+        rows.push_back({Opt::ListArt, 0, tr("Song list art"), tr(s.listArt ? "COVER" : "CD"),
+                        tr(s.listArt ? "The highlighted song's cover on its own, larger, with its album, year and more beside it."
+                                     : "The highlighted song's cover tucked behind a burned CD, its album and year below."),
+                        true});
     } else if (page == 5) {
         // Each language is shown in its own name, so a player who cannot read
         // the current one still recognises theirs.
@@ -2078,6 +2092,9 @@ int main(int argc, char **argv) {
 #endif
         };
         SDL_Texture *albumArt = nullptr;
+        // The highlighted song's album, year and so on, worked out once per song.
+        SongDetails details;
+        fs::path detailsFor;
         // Covers that are done with. Destroying a texture that this frame's
         // queued draws still use makes the renderer stop and flush, which cost a
         // whole frame per cursor step; they go after the frame is presented.
@@ -3668,6 +3685,13 @@ int main(int argc, char **argv) {
                                 audio.playSfx(Sfx::Toggle, .8f);
                         }
                         break;
+                    case Opt::ListArt:
+                        if (delta || accept) {
+                            settings.listArt = 1 - settings.listArt;
+                            if (accept)
+                                audio.playSfx(Sfx::Toggle, .8f);
+                        }
+                        break;
                     case Opt::BackgroundVideo:
                         if ((delta || accept) && BackgroundVideo::supported()) {
                             settings.backgroundVideo = !settings.backgroundVideo;
@@ -4702,7 +4726,7 @@ int main(int argc, char **argv) {
                     text(300, 540, plainTitle(song->name), name);
                     auto by = body(19, ink::dim);
                     by.align = Align::Center, by.maxWidth = 460;
-                    text(300, 584, song->artist, by);
+                    text(300, 584, artistCredit(*song), by);
                 }
                 plate(600, 150, 620, 480);
                 // One row per choice: the selected one is a strip of tape with the
@@ -5170,17 +5194,73 @@ int main(int argc, char **argv) {
                         pos.align = Align::Right;
                         text(692, 636, std::to_string(selected + 1) + " / " + std::to_string(entries.size()), pos);
                     }
-                    // Cover art tucked behind the disc, like a sleeve in the case.
-                    photo(albumArt, 878, 286, 236, -9 + hash01(uint32_t(selected) * 977) * 7);
-                    burnedCd(1010, 262, 150, ui);
-                    {
+                    if (song && detailsFor != song->folder)
+                        details = songDetails(*song), detailsFor = song->folder;
+                    const float artTilt = hash01(uint32_t(selected) * 977);
+                    if (settings.listArt == 1) {
+                        // The cover on its own, larger, with the track details
+                        // beside it. A song without one gets a hand-written sleeve,
+                        // which also holds the place while the cover loads.
+                        if (albumArt)
+                            photo(albumArt, 858, 256, 256, -3 + artTilt * 3);
+                        else
+                            sleeve(858, 256, 256, -3 + artTilt * 3, plainTitle(entries[selected].name),
+                                   entries[selected].artist);
+                        const float tx = 1018, tw = 232;
+                        auto title = marker(28, {232, 234, 240, 255}, -1.5f);
+                        title.maxWidth = tw;
+                        text(tx, 122, plainTitle(entries[selected].name), title);
+                        auto artist = body(18, ink::white);
+                        artist.maxWidth = tw;
+                        // A cover credits its artist on a small line above them.
+                        const bool covered = song && song->cover;
+                        const float ay = covered ? 174 : 162;
+                        if (covered)
+                            text(tx, 157, tr("as made famous by"), body(13, ink::dim));
+                        text(tx, ay, entries[selected].artist, artist);
+                        if (song) {
+                            rect(tx, ay + 32, tw - 30, 1, {0, 0, 0, 150});
+                            rect(tx, ay + 33, tw - 30, 1, {176, 180, 192, 42});
+                            const auto rows = detailRows(details);
+                            float labelWidth = 0;
+                            for (const auto &row : rows)
+                                labelWidth = std::max(labelWidth, measure(tr(row.first), Face::Body, 13));
+                            float ry = ay + 44;
+                            for (const auto &row : rows) {
+                                text(tx, ry + 3, tr(row.first), body(13, ink::dim));
+                                auto value = body(16, {206, 208, 218, 255});
+                                value.maxWidth = tw - labelWidth - 12;
+                                text(tx + labelWidth + 12, ry, row.second, value);
+                                ry += 25;
+                            }
+                        }
+                    } else {
+                        // Cover art tucked behind the disc, like a sleeve in the case.
+                        photo(albumArt, 878, 286, 236, -9 + artTilt * 7);
+                        burnedCd(1010, 262, 150, ui);
                         // The disc is labelled from the list, so it never waits on the chart.
                         auto disc = marker(28, ink::marker, -8);
                         disc.align = Align::Center, disc.maxWidth = 210;
                         text(985, 158, plainTitle(entries[selected].name), disc);
                         auto sub = marker(20, {70, 60, 80, 255}, -8);
                         sub.align = Align::Center, sub.maxWidth = 200;
-                        text(985, 196, entries[selected].artist, sub);
+                        if (song && song->cover) {
+                            // A cover's credit runs on around the hole: "as made
+                            // famous by" under the title, the artist below the hub.
+                            auto famous = marker(16, {70, 60, 80, 255}, -8);
+                            famous.align = Align::Center, famous.maxWidth = 200;
+                            text(985, 198, tr("as made famous by"), famous);
+                            sub.maxWidth = 230;
+                            text(1022, 316, entries[selected].artist, sub);
+                        } else
+                            text(985, 196, entries[selected].artist, sub);
+                        if (song) {
+                            // No room for rows beside the disc: the album, year and
+                            // genre go on one line under the chart, which has the length.
+                            auto about = body(15, ink::dim);
+                            about.maxWidth = 440;
+                            text(812, 642, detailLine(details), about);
+                        }
                     }
                     if (!song && loadInFlight()) {
                         plate(812, 520, 350, 108);
@@ -5212,7 +5292,7 @@ int main(int argc, char **argv) {
                         if (int(songPartList.size()) > shownParts)
                             text(838, py - 6, tr("+ {} more", songPartList.size() - size_t(shownParts)),
                                  body(15, ink::dim));
-                        text(838, py + 2, timeText(song->duration) + "   " +
+                        text(838, py + 2, details.length + "   " +
                                               tr(song->audio.size() == 1 ? "{} STEM" : "{} STEMS", song->audio.size()),
                              body(17, ink::dim));
                         if (!song->warnings.empty()) {
@@ -6049,7 +6129,7 @@ int main(int argc, char **argv) {
                         s.align = Align::Center, s.maxWidth = 380;
                         text(250, 24, plainTitle(song->name), s);
                     }
-                    text(500, 30, song->artist, body(17, ink::dim));
+                    text(500, 30, artistCredit(*song), body(17, ink::dim));
                     {
                         auto t = body(21, ink::dim);
                         t.align = Align::Right;
@@ -6358,9 +6438,15 @@ int main(int argc, char **argv) {
                 {
                     auto by = body(15, ink::dim);
                     by.maxWidth = 380;
-                    text(46, 82, song->artist + "  /  " + tr(session->track->instrument) + " " +
-                                     tr(difficultyName(session->track->difficulty)),
-                         by);
+                    const std::string line = artistCredit(*song) + "  /  " + tr(session->track->instrument) + " " +
+                                             tr(difficultyName(session->track->difficulty));
+                    if (song->cover) {
+                        // The credit lengthens the line: it runs a little wider,
+                        // then smaller, before it is cut short.
+                        by.maxWidth = 420;
+                        by.size = std::max(12.0f, fitSize(line, by, by.maxWidth));
+                    }
+                    text(46, 82, line, by);
                 }
                 // Not in a duel: the tug of war and the rival's call-outs use that space.
                 if (settings.lyrics && !song->lyrics.empty() && !duelState) {
@@ -6792,6 +6878,8 @@ int main(int argc, char **argv) {
 #ifndef __SWITCH__
             // Desktop screenshots of the career screens for development:
             // SWITCH_HERO_OPEN=career|shop|setup [--screenshot FILE.bmp]
+            // SWITCH_HERO_OPEN=library|play [SWITCH_HERO_SONG=part of a title] for the song list,
+            // or that song playing on Guitar; SWITCH_HERO_OPEN=customize for Options > Customize.
             if (const char *open = std::getenv("SWITCH_HERO_OPEN"); open && !smoke) {
                 static int frames = 0;
                 const std::string o = open;
@@ -6947,7 +7035,17 @@ int main(int argc, char **argv) {
                 }
                 if (frames == 0 && o == "menu")
                     screen = Screen::Main, mainRow = std::getenv("SWITCH_HERO_ROW") ? std::atoi(std::getenv("SWITCH_HERO_ROW")) : 1;
-                else if (frames == 0 && (screen == Screen::Main || screen == Screen::Language)) {
+                else if (frames == 0 && o == "library") {
+                    // The song list on the first song with SWITCH_HERO_SONG in its title.
+                    screen = Screen::Library;
+                    if (const char *want = std::getenv("SWITCH_HERO_SONG"))
+                        for (size_t i = 0; i < entries.size(); ++i)
+                            if (entries[i].name.find(want) != std::string::npos) {
+                                selected = i;
+                                selectEntry();
+                                break;
+                            }
+                } else if (frames == 0 && (screen == Screen::Main || screen == Screen::Language)) {
                     if (o == "setup") {
                         careerSetup = std::getenv("SWITCH_HERO_ROW") ? std::atoi(std::getenv("SWITCH_HERO_ROW")) : 2, careerBand = career::bandName(careerSeed);
                     } else {
@@ -6969,7 +7067,9 @@ int main(int argc, char **argv) {
                     screen = o == "shop" ? Screen::Shop : Screen::Career;
                 }
                 const int at = std::getenv("SWITCH_HERO_FRAMES") ? std::atoi(std::getenv("SWITCH_HERO_FRAMES")) : 120;
-                if (++frames == at && !shot.empty()) {
+                // The song list holds the shot until its chart and cover have landed.
+                const bool listLoading = o == "library" && frames > 0 && loadInFlight();
+                if (!listLoading && ++frames == at && !shot.empty()) {
                     screenshot(shot);
                     running = false;
                 }

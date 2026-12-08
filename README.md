@@ -295,8 +295,16 @@ The title menu offers **Quickplay**, **Practice**, **Multiplayer**,
 Picking a song asks for an **instrument** (skipped when the chart only has
 one part), then a **difficulty**. All four difficulties are always listed,
 and the ones the chart doesn't have are greyed out and skipped. The song list
-shows each part's charted difficulties as E/M/H/X badges. The game remembers
-the last part and difficulty you played and opens the next song on them.
+shows each part's charted difficulties as E/M/H/X badges. Beside them, the
+highlighted song's cover is tucked behind a burned CD, with its album, year
+and genre under the badges; Options -> Customize -> **Song list art** shows the
+cover on its own instead, larger, with the album, year, genre, length,
+charter and source beside it (see [Customization](#customization)). A song
+whose `song.ini` tags it as a cover (`tags = cover`: not the original
+recording) credits its artist "as made famous by" there, on the part and
+difficulty screen and on the song label while playing, as Clone Hero and YARG
+do. The game remembers the last part and difficulty you played and opens the
+next song on them.
 
 **Pause** (Plus) offers resume, restart, change difficulty and quit to the song
 list. B, Minus or Plus resumes, so backing out of a pause never throws the song
@@ -320,7 +328,8 @@ panel:
 - **Controls:** fret, star power and open-note buttons, controller test,
   reset all options (press A twice to confirm).
 - **Customize:** highway and note colours, with a live preview, the
-  background video, lyrics, the progress bar and section names.
+  background video, lyrics, the progress bar, section names and how the song
+  list shows a song's cover.
 - **Language:** English or Português.
 
 On the results screen, **Y** switches to a section-by-section view.
@@ -394,9 +403,9 @@ rules, not a promise of exact Clone Hero score parity.
 
 ### Customization
 
-Options -> Customize picks the **highway** and the **note colors**, and turns
+Options -> Customize picks the **highway** and the **note colors**, turns
 the **background video**, **lyrics**, the **progress bar** and **section
-names** on or off.
+names** on or off, and picks the **song list art**.
 
 - **Lyrics (on by default):** for songs that chart them (`lyric` events in a
   `.chart`, or the PART VOCALS track of a `notes.mid`), the line being sung
@@ -431,6 +440,20 @@ names** on or off.
   filter for a softer but cheaper picture, and never holds up the notes. 720p
   is the safe size; 1080p may stutter. Before the video starts and after it
   ends, the usual room shows.
+
+- **Song list art (CD by default):** **CD** tucks the highlighted song's cover
+  behind a burned CD and puts its album, year and genre on one line under the
+  part badges. **Cover** shows the cover on its own, larger, with the song's
+  details beside it in rows: album, year, genre, length, charter and source,
+  each when `song.ini` (or the `.chart`) gives it. The year is the first four
+  digits of `year`, the length is `song_length` (or where the chart ends), and
+  an older `frets` key stands in for `charter`. The source is the game or pack
+  that `song.ini`'s `icon` names, as Clone Hero and YARG use it: `icon = rb3dlc`
+  shows **Rock Band 3 DLC**. Only the name is shown (the game ships no source
+  logos), and an id the game doesn't know is left out rather than shown raw.
+  A song without cover art gets a sheet of ruled paper with its title and
+  artist written on in marker. The details appear when the song's chart has
+  loaded, with its cover.
 
 - **Highways (13):** Grip tape, Rosewood, Synthwave, Pastel dream, Hellfire,
   Diamond plate, Carbon fiber, Thunderstorm, Toxic waste, Zebra,
@@ -605,6 +628,8 @@ checks its audio.
 | Feature | Status |
 |---|---|
 | `notes.chart`, `song.ini` | Implemented; UTF-8 BOM and UTF-16 BOM supported |
+| `song.ini` `icon` | Its source's name in the song details (Cover mode); unknown ids and source logos aren't shown |
+| `song.ini` `tags` | `cover` credits the artist "as made famous by"; tags are split by commas or spaces, any case |
 | `notes.mid` | PPQN format 0/1, running status, tempo map, note-on/off |
 | Five-fret Guitar/Bass/Rhythm/Co-op/Keys | Implemented, Easy through Expert when charted |
 | Tempo changes, offsets | Implemented; `song.ini delay` takes precedence over `.chart Offset` |
@@ -674,7 +699,8 @@ tape, tape strips, brushed metal, the wall, gems, fret buttons and fire. The
 only art files are three fonts in `assets/fonts`. They're embedded in the
 Switch NRO's RomFS, and loaded from the working directory on desktop. A song's
 own `album.jpg`/`album.png` (or `cover.*`) is shown beside the disc in the song
-list, decoded with the vendored public-domain `stb_image.h`.
+list (or on its own: Options -> Customize -> Song list art), decoded with the
+vendored public-domain `stb_image.h`.
 
 | Font | Use | License |
 |---|---|---|
@@ -769,8 +795,10 @@ First hardware check:
 
 - **core**: tempo changes, chart/MIDI equivalence, offset precedence, note
   modifiers, SysEx boundaries, malformed input, stem selection, hit rules,
-  extended sustains, star power and the rock meter. Its fixtures are generated
-  by `tests/make_fixtures.py`, which needs ffmpeg built with libvorbis.
+  extended sustains, star power, the rock meter, the song list's track
+  details (year, length, charter, source) and cover tags. Its fixtures are
+  generated by `tests/make_fixtures.py`, which needs ffmpeg built with
+  libvorbis.
 - **audio**: WAV, OGG, Opus, MP3 and FLAC decoding, plus playback, pause and restart.
 - **timing**: the song clock against a stepped audio clock (speed, settling,
   jumps, never running backwards), press timestamps, and tap calibration.
