@@ -1850,6 +1850,28 @@ int main(int argc, char **argv) {
         std::unique_ptr<Song> song;
         std::unique_ptr<Session> session;
         Timeline timeline; // single player's progress bar, built when the song starts
+        // The time, over the progress bar: what the part has coming (star
+        // power, solos, the ending, breaks) and the section being played,
+        // named on the left. Single player, played or sung.
+        auto songClock = [&](double time) {
+            const std::string clock = timeText(audio.position()) + " / " + timeText(audio.duration());
+            auto t = body(19, ink::dim);
+            t.align = Align::Right;
+            text(1236, 30, clock, t);
+            if (!settings.progressBar)
+                return;
+            songProgress(948, 58, 288, 12, timeline, time, settings.sectionNames);
+            const int k = settings.sectionNames ? timeline.sectionAt(time) : -1;
+            if (k >= 0) {
+                // Long names shrink a little before they are cut short.
+                const std::string &name = timeline.sections[size_t(k)].name;
+                const float room = 288 - measure(clock, Face::Body, 19) - 18;
+                auto s = marker(22, {198, 200, 212, 255}, -2);
+                s.size = std::max(16.0f, fitSize(name, s, room));
+                s.maxWidth = room + 1; // a name shrunk to fit is never cut by rounding
+                text(948, 24 + (22 - s.size) * .5f, name, s);
+            }
+        };
         // Vocals. In single player `vocal` is the singer's run and `session`
         // is null; singPart is the VocalPartIndex being sung, or -1 when the
         // run is an instrument's. The microphone stays open only while a song
@@ -2572,7 +2594,8 @@ int main(int argc, char **argv) {
                     audio.load(*song, std::move(readyAudio));
                     runStart = 0;
                 }
-                timeline = buildTimeline(*song, song->tracks[trackIndex], audio.duration() - song->offset);
+                timeline = singPart >= 0 ? buildTimeline(*song, song->vocals[size_t(singPart)], audio.duration() - song->offset)
+                                         : buildTimeline(*song, song->tracks[trackIndex], audio.duration() - song->offset);
                 multi.reset(); // single player owns the screen again
                 newRun();
                 // Karaoke: the song's own singer, turned down while you sing.
@@ -7084,14 +7107,8 @@ int main(int argc, char **argv) {
                     by.maxWidth = 480;
                     text(414, 34, song->artist + "  /  " + tr(vocalPartName(singPart)) + " " + tr(difficultyName(singDifficulty)),
                          by);
-                    auto t = body(19, ink::dim);
-                    t.align = Align::Right;
-                    text(1236, 24, timeText(audio.position()) + " / " + timeText(audio.duration()), t);
-                    const float progress = float(std::clamp(audio.position() / std::max(1.0, audio.duration()), 0.0, 1.0));
-                    rect(960, 58, 276, 3, {60, 62, 74, 255});
-                    rect(960, 58, 276 * progress, 3, ink::chrome);
-                    glow(960 + 276 * progress, 59, 26, 26, alpha(ink::blood, .9f));
                 }
+                songClock(time);
                 // The guitar HUD's plates and gauges, below the lyrics.
                 plate(38, 396, 236, 214);
                 auto engrave = [](float y) {
@@ -7474,28 +7491,7 @@ int main(int argc, char **argv) {
                         }
                     }
                 }
-                {
-                    // The time, over the progress bar: what the part has coming
-                    // (star power, solos, the ending, breaks) and the section
-                    // being played, named on the left.
-                    const std::string clock = timeText(audio.position()) + " / " + timeText(audio.duration());
-                    auto t = body(19, ink::dim);
-                    t.align = Align::Right;
-                    text(1236, 30, clock, t);
-                    if (settings.progressBar) {
-                        songProgress(948, 58, 288, 12, timeline, time, settings.sectionNames);
-                        const int k = settings.sectionNames ? timeline.sectionAt(time) : -1;
-                        if (k >= 0) {
-                            // Long names shrink a little before they are cut short.
-                            const std::string &name = timeline.sections[size_t(k)].name;
-                            const float room = 288 - measure(clock, Face::Body, 19) - 18;
-                            auto s = marker(22, {198, 200, 212, 255}, -2);
-                            s.size = std::max(16.0f, fitSize(name, s, room));
-                            s.maxWidth = room + 1; // a name shrunk to fit is never cut by rounding
-                            text(948, 24 + (22 - s.size) * .5f, name, s);
-                        }
-                    }
-                }
+                songClock(time);
                 // The read-outs are bolted to an amp faceplate rather than floating on
                 // the wall. Unanchored text sitting in the dark is what makes a HUD
                 // read as debug output with a nice font; a panel gives the numbers a

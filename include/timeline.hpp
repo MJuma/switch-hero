@@ -27,4 +27,7 @@ struct Timeline {
 // timeline never ends before the part's last note does. Star phrases and solos
 // with no notes in this part are left out, as are breaks inside the ending.
 Timeline buildTimeline(const Song &song, const Track &track, double length);
+// The same for a sung part: its overdrive phrases, the breaks between its
+// notes and the sections. Vocals have no solos or Big Rock Ending.
+Timeline buildTimeline(const Song &song, const VocalPart &part, double length);
 } // namespace fret

@@ -582,6 +582,25 @@ int main(int argc, char **argv) {
             const auto none = buildTimeline(s, plain, 3);
             check(none.overdrive.empty() && none.solos.empty() && none.breaks.empty() && none.bre.end <= none.bre.start,
                   "a part with nothing to mark");
+            // A sung part: its overdrive phrases, the breaks between its notes
+            // and the sections; no solos and no ending.
+            VocalPart sung;
+            auto sing = [&](double time, double end) {
+                VocalNote n;
+                n.tick = tick(time), n.endTick = tick(end), n.time = time, n.end = end;
+                sung.notes.push_back(n);
+            };
+            sing(2, 4), sing(4.5, 9), sing(20, 22);
+            VocalPhrase plainPhrase, powerPhrase;
+            plainPhrase.time = 2, plainPhrase.endTime = 9;
+            powerPhrase.time = 20, powerPhrase.endTime = 22, powerPhrase.overdrive = true;
+            sung.phrases = {plainPhrase, powerPhrase};
+            const auto vocal = buildTimeline(s, sung, 30);
+            near(vocal.length, 30, "a sung part's timeline runs as long as the song");
+            check(same(vocal.overdrive, {{20, 22}}) && vocal.solos.empty() && vocal.bre.end <= vocal.bre.start,
+                  "a sung part marks its overdrive phrases only");
+            check(same(vocal.breaks, {{9, 20}, {22, 30}}), "a sung part's breaks fall between its notes");
+            check(vocal.sections.size() == 3, "a sung part keeps the chart's sections");
         }
         {
             // The walk: a folder that cannot be read is skipped, not the end of
