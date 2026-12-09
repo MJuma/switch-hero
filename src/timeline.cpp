@@ -47,4 +47,19 @@ Timeline buildTimeline(const Song &song, const Track &track, double length) {
     out.sections = song.sections;
     return out;
 }
+Timeline buildTimeline(const Song &song, const VocalPart &part, double length) {
+    Timeline out;
+    double busy = 0;
+    for (const auto &n : part.notes) {
+        addBreak(out, busy, n.time);
+        busy = std::max(busy, n.end);
+    }
+    out.length = std::max(length, busy);
+    addBreak(out, busy, out.length);
+    for (const auto &p : part.phrases)
+        if (p.overdrive)
+            out.overdrive.push_back({p.time, p.endTime});
+    out.sections = song.sections;
+    return out;
+}
 } // namespace fret
