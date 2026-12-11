@@ -65,6 +65,7 @@ struct SungFrame {
     float level = -99; // loudness, dBFS
     float length = .01f;
     bool onset = false; // a sudden loud attack: a clap or a tap on the mic
+    float onsetLevel = -99; // how loud the attack was, unfiltered, dBFS
 };
 
 // The difficulty's tolerances. A frame inside a note counts in full within
@@ -95,7 +96,9 @@ struct VocalSession {
     // the same gate the pitch detector uses).
     float gate = -55;
     // A clap, tap or shout between phrases deploys overdrive: an onset from
-    // the detector, at least this loud.
+    // the detector whose attack, over the full band, is at least this loud.
+    // (A clap is mostly hiss above where a voice is measured, so `level`
+    // would make it sound far quieter than it is.)
     float deployLevel = -45;
 
     // Numbers, documented in the README.
@@ -103,6 +106,9 @@ struct VocalSession {
     static constexpr double ratingMeter[VocalRatings] = {-.10, -.05, 0, .03, .06, .08};
     static constexpr double ratingFill[VocalRatings] = {0, .2, .4, .6, .8, 1};
     static constexpr double pointsPerSyllable = 50, percussionWindow = .15, percussionCredit = .25;
+    // Nor does a clap deploy in the tap window after a percussion note, or
+    // this long before one: it is more likely an early tap.
+    static constexpr double percussionAhead = 1;
     static constexpr double reach = .06; // a note also takes frames this far before and after it
     // A phrase is rated once a frame from after it arrives, or failing that
     // this long after it ends.
@@ -138,6 +144,11 @@ struct VocalSession {
     // The phrase being sung at `time`, or the next one; -1 after the last.
     int phraseAt(double time) const;
     bool betweenPhrases(double time) const;
+    // Whether a clap, tap or shout at `time` would deploy overdrive: half a
+    // bar or more, not already burning, between phrases and clear of
+    // percussion. sing() deploys on exactly this, and the lane's CLAP! cue
+    // shows while it holds.
+    bool canDeploy(double time) const;
     // How full a phrase's meter is: 1 is full, and it can run over.
     double fill(size_t phrase) const;
     // The share of the phrases rated so far that was filled, weighted by

@@ -311,7 +311,15 @@ meter fills on the lane's left edge, and each phrase is rated as it ends.
 - **Star power (overdrive):** an overdrive phrase rated Good or better adds a
   quarter of the bar. With half a bar, clap, tap the mic or shout between
   phrases to deploy it (or press the star power button, for a singer holding a
-  pad). It lasts 32 beats from full, as on guitar.
+  pad). It lasts 32 beats from full, as on guitar. While a clap would deploy
+  it, the lane's edges light up, **CLAP!** pulses behind the now-line and the
+  star power gauge glows (in the singer's corner too, in multiplayer): from
+  0.1 s after a phrase to 0.1 s before the next, but not in the second before
+  a percussion note or the 150 ms after one, where a clap is a tap.
+- **Claps** are attacks: a 10 ms stretch of sound above -40 dBFS and eight
+  times the recent average, measured on the full sound (much of a clap is
+  hiss above the band a voice is measured in, where it reads several dB
+  quieter). On a quiet microphone, soft claps may need some boost.
 - **Stars** come from the share of each phrase's meter filled, weighted by
   phrase length, on the same thresholds as the instruments; the results screen
   adds the phrases by rating, the time on pitch, the best phrase streak and the
