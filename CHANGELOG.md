@@ -100,8 +100,6 @@
   songs only 165 charts spread over that order are read; the venues are dealt
   from those by how hard their charts really are. Smaller libraries, and those
   mostly without song.ini ratings, still read every chart.
-- The charts are read three at a time, on the console's two spare cores below
-  the audio mixer and input poller, which roughly halves the first build.
 - What a chart weighs, at every difficulty, is kept in `weights.cache` beside
   the song list, so a later career (at any difficulty) reads only charts that
   are new or changed.
