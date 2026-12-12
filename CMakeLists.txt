@@ -8,6 +8,11 @@ add_library(switch_hero_core src/song.cpp src/vocals.cpp src/pitch.cpp src/encho
 target_include_directories(switch_hero_core PUBLIC include)
 target_include_directories(switch_hero_core PRIVATE vendor)
 target_compile_options(switch_hero_core PRIVATE -Wall -Wextra -Wpedantic)
+if(NOT NINTENDO_SWITCH)
+  # Career setlists read charts on several threads.
+  find_package(Threads REQUIRED)
+  target_link_libraries(switch_hero_core PUBLIC Threads::Threads)
+endif()
 if(SWITCH_HERO_BUILD_GAME)
   if(NINTENDO_SWITCH)
     find_package(PkgConfig REQUIRED)

@@ -63,7 +63,8 @@ only 165 charts read: the songs are ordered by the guitar difficulty in their
 out unread, and three songs for each place of the longest career are taken evenly
 along that order (the same ones at every difficulty); the venues are then dealt
 from those by their real weights. Smaller libraries, and libraries where most
-songs have no `diff_guitar`, have every chart read. What was read is kept in
+songs have no `diff_guitar`, have every chart read. Charts are read three at a
+time, on the console's two spare cores. What was read is kept in
 `weights.cache` beside the song-list cache (`sd:/switch/switch-hero/`), so a later
 career, at any difficulty, only reads charts that are new or changed (another
 size or modification time, or files added to or removed from the folder). The

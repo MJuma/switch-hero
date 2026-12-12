@@ -54,6 +54,17 @@ std::set<std::string> folders(const std::vector<Tier> &tiers) {
             out.insert(g.folder);
     return out;
 }
+bool sameTiers(const std::vector<Tier> &a, const std::vector<Tier> &b) {
+    auto same = [](const Gig &x, const Gig &y) { return x.folder == y.folder && x.name == y.name && x.rating == y.rating; };
+    if (a.size() != b.size())
+        return false;
+    for (size_t t = 0; t < a.size(); ++t) {
+        if (a[t].venue != b[t].venue || a[t].rival != b[t].rival || !same(a[t].duel, b[t].duel) ||
+            !std::equal(a[t].songs.begin(), a[t].songs.end(), b[t].songs.begin(), b[t].songs.end(), same))
+            return false;
+    }
+    return true;
+}
 // Easiest venue first, every song of a venue no heavier than the next
 // venue's, and the heaviest of each closing it as its encore.
 bool ladder(const std::vector<Tier> &tiers) {
@@ -283,6 +294,12 @@ int main() {
         for (const auto &f : folders(tiers))
             weighed = weighed && f[0] == 'a' && cache.count((lib / f).string());
         check(weighed, "every song dealt was weighed on its chart");
+        // Read on one thread or several, the weights and the setlists are the same.
+        for (int d = 0; d < 4; ++d) {
+            WeightCache serial, parallel;
+            const auto one = buildSetlists(songs, d, &serial, {}, 1), many = buildSetlists(songs, d, &parallel, {}, 4);
+            check(serial == parallel && sameTiers(one, many), "parallel readers weigh and deal what one reader does");
+        }
 
         // The cache: nothing to read again, at this difficulty or any other.
         calls.clear();
@@ -386,6 +403,9 @@ int main() {
               "thirty songs make six venues of five, from the garage to the stadium");
         check(tiers.front().songs.front().folder == "s000" && tiers.back().songs.back().folder == "s029",
               "the lightest chart opens the career, and the heaviest dealt closes it");
+        WeightCache serial;
+        check(sameTiers(buildSetlists(songs, 3, &serial, {}, 1), tiers) && serial == cache,
+              "one reader deals a small library the same, unreadable chart included");
         buildSetlists(songs, 3, &cache, [&](size_t r, size_t n) { read = r, total = n; });
         check(total == 0, "an unreadable chart is not read again until it changes");
     }
