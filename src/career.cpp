@@ -1,12 +1,17 @@
 #include "career.hpp"
+#include "background.hpp"
 #include "library.hpp"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <exception>
 #include <fstream>
 #include <limits>
+#include <mutex>
 #include <sstream>
 #include <sys/stat.h>
+#include <thread>
 
 namespace fret::career {
 namespace {
@@ -237,7 +242,7 @@ void saveWeightCache(const fs::path &file, const WeightCache &cache) {
 }
 
 std::vector<Tier> buildSetlists(const std::vector<SetlistSong> &songs, int difficulty, WeightCache *cache,
-                                const SetlistProgress &progress) {
+                                const SetlistProgress &progress, unsigned readers) {
     // Every song by song.ini's rating, unrated ones in the middle. Songs that
     // say they have no guitar part are left out without reading their charts.
     std::vector<int> rating(songs.size(), noGuitar);
@@ -299,14 +304,50 @@ std::vector<Tier> buildSetlists(const std::vector<SetlistSong> &songs, int diffi
         toRead += unknown.size();
         if (progress)
             progress(read, toRead);
-        for (size_t i : unknown) {
-            weigh(songs[i].folder, weights[i]);
-            if (cache)
-                (*cache)[songs[i].folder.string()] = weights[i];
-            ++read;
-            if (progress)
-                progress(read, toRead);
+        // `readers` threads read at once: this one and helpers on the console's
+        // spare cores. Each claims the next chart, holds one Song at a time and
+        // writes only that chart's weights, so the setlists come out the same
+        // as from one thread; the cache is filled afterwards, in order.
+        std::atomic<size_t> next{0};
+        std::mutex reporting; // one progress call at a time, counting up
+        std::exception_ptr failure;
+        auto readCharts = [&] {
+            try {
+                for (size_t k; (k = next++) < unknown.size();) {
+                    const size_t i = unknown[k];
+                    weigh(songs[i].folder, weights[i]);
+                    std::lock_guard<std::mutex> lock(reporting);
+                    ++read;
+                    if (progress)
+                        progress(read, toRead);
+                }
+            } catch (...) { // weigh() keeps a bad chart's own errors; anything else stops the reading
+                std::lock_guard<std::mutex> lock(reporting);
+                if (!failure)
+                    failure = std::current_exception();
+                next = unknown.size();
+            }
+        };
+        std::vector<std::thread> helpers;
+        helpers.reserve(readers);
+        for (size_t t = 1; t < std::min<size_t>(readers, unknown.size()); ++t) {
+            try {
+                helpers.emplace_back([&] {
+                    runInBackground(); // a spare core, below the mixer and the input poller
+                    readCharts();
+                });
+            } catch (const std::exception &) {
+                break; // no more threads to be had: fewer readers
+            }
         }
+        readCharts();
+        for (auto &h : helpers)
+            h.join();
+        if (failure)
+            std::rethrow_exception(failure);
+        if (cache)
+            for (size_t i : unknown)
+                (*cache)[songs[i].folder.string()] = weights[i];
     };
     weighChosen();
     if (!everything) {

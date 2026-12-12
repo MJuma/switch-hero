@@ -148,10 +148,19 @@ void saveWeightCache(const fs::path &file, const WeightCache &cache);
 //
 // `cache`, when given, supplies weights read before (a song still matching
 // needs no reading), takes the new ones, and is left holding only `songs`.
-// `progress` is called with (charts read, charts to read) as they are read.
+// `progress` is called with (charts read, charts to read) as they are read,
+// one call at a time but from any of the reading threads.
+//
+// Charts are read by `readers` threads at once, the calling one included;
+// the result does not depend on how many.
 using SetlistProgress = std::function<void(size_t read, size_t total)>;
+// Three readers: the console's two spare cores (1 and 2) parse, and the third
+// reads its chart off the SD card while they do, so neither core sits idle
+// waiting on the card. They run below the audio mixer and input poller that
+// live on those cores, and each holds one parsed song at a time.
+constexpr unsigned setlistReaders = 3;
 std::vector<Tier> buildSetlists(const std::vector<SetlistSong> &songs, int difficulty, WeightCache *cache = nullptr,
-                                const SetlistProgress &progress = {});
+                                const SetlistProgress &progress = {}, unsigned readers = setlistReaders);
 // A guitar difficulty from a folder's song.ini, or `missing` when it gives none.
 int ratingOf(const fs::path &folder, int missing = -1);
 // Gives the venues that host a duel (the club, the festival, the stadium and

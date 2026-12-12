@@ -2203,8 +2203,16 @@ int main(int argc, char **argv) {
             return [pool = std::move(pool), boss, inferno, difficulty, count, cachePath]() mutable {
                 career::WeightCache weights = cachePath.empty() ? career::WeightCache{} : career::loadWeightCache(cachePath);
                 const auto before = weights;
+                // Called by the chart readers, one at a time.
                 auto tiers = career::buildSetlists(pool, difficulty, &weights, [&](size_t read, size_t total) {
                     count->total = total, count->read = read;
+#ifndef __SWITCH__
+                    // The screenshot hook (SWITCH_HERO_OPEN=building) reads slowly, so a
+                    // small library still shows the count part of the way.
+                    static const bool slow = std::getenv("SWITCH_HERO_OPEN") && std::string(std::getenv("SWITCH_HERO_OPEN")) == "building";
+                    if (slow && read < total)
+                        std::this_thread::sleep_for(std::chrono::milliseconds(60));
+#endif
                 });
                 if (!cachePath.empty() && weights != before) {
                     try {
@@ -6778,7 +6786,8 @@ int main(int argc, char **argv) {
                 if (o == "building") {
                     // The notice while a new Expert career's setlists are dealt
                     // (SWITCH_HERO_OPEN=building), shot once a third of the
-                    // charts to read are read. Start without weights.cache.
+                    // charts to read are read (the reading is slowed down for it,
+                    // see tiersJob). Start without weights.cache.
                     if (frames == 0 && (screen == Screen::Main || screen == Screen::Language)) {
                         screen = Screen::Career, careerSetup = 3, careerBand = career::bandName(careerSeed);
                         tiersForNew = true, busySince = now() - 1;
