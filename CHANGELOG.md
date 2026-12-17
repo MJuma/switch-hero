@@ -46,8 +46,6 @@
   difficulty screen and the song label while playing.
 - The length on the song list is the song's own (`song_length` in
   `song.ini`) when it gives one, rather than where the chart's last note ends.
-
-### Song list
 - The song list cache keeps each song's album, genre, year, source, length and
   guitar difficulty from song.ini, still without opening the chart. The first
   start after updating scans the card once to fill them in.
